@@ -8,13 +8,12 @@ from sklearn.preprocessing import OneHotEncoder
 from sklearn.impute import SimpleImputer
 from sklearn.ensemble import HistGradientBoostingRegressor
 
-# 1. Load the original training data
+# 1. Load training data
 train_df = pd.read_csv("data/train-test.csv")
 
-# 2. Prepare training features
 train_df["date"] = pd.to_datetime(train_df["date"])
 
-X_train = train_df.drop(columns=["load_id", "posted_rate"])
+X_train = train_df.drop(columns=["load_id", "posted_rate"]).copy()
 y_train = train_df["posted_rate"]
 
 # Handle invalid weights
@@ -34,7 +33,7 @@ categorical_features = X_train.select_dtypes(
     include=["object"]
 ).columns.tolist()
 
-# 3. Preprocessing
+# 2. Preprocessing
 numeric_transformer = Pipeline([
     ("imputer", SimpleImputer(strategy="median"))
 ])
@@ -52,7 +51,7 @@ preprocessor = ColumnTransformer([
     ("categorical", categorical_transformer, categorical_features)
 ])
 
-# 4. Build the final model
+# 3. Build the final model
 model = HistGradientBoostingRegressor(
     max_iter=200,
     learning_rate=0.08,
@@ -66,19 +65,20 @@ pipeline = Pipeline([
     ("model", model)
 ])
 
-# 5. Train using all available training records
+# 4. Train using all available training records
 print("Training final Hist Gradient Boosting model...")
 
 pipeline.fit(X_train, y_train)
 
 print("Model training completed!")
 
-# 6. Predict all validation records
+# 5. Predict validation records
 validation_df = pd.read_csv("data/validation.csv")
 
 X_validation = validation_df.drop(columns=["load_id"]).copy()
 
 X_validation["date"] = pd.to_datetime(X_validation["date"])
+
 X_validation.loc[
     X_validation["weight"] < 0, "weight"
 ] = np.nan
@@ -89,7 +89,7 @@ X_validation = X_validation.drop(columns=["date"])
 
 validation_predictions = pipeline.predict(X_validation)
 
-# 7. Fill the supplied validation template
+# 6. Fill the supplied validation template
 template = pd.read_csv(
     "data/validation-predictions-template.csv"
 )
@@ -109,15 +109,16 @@ final_validation = template[["load_id"]].merge(
 if final_validation["predicted_rate"].isna().any():
     raise ValueError("Some validation predictions are missing!")
 
+# Save inside data folder
 final_validation.to_csv(
-    "validation_predictions.csv",
+    "data/validation_predictions.csv",
     index=False
 )
 
 print("Validation predictions saved!")
 print("Validation rows:", len(final_validation))
 
-# 8. Predict December chart inputs
+# 7. Predict December chart inputs
 december_df = pd.read_csv(
     "data/december-chart-inputs.csv"
 )
@@ -137,7 +138,7 @@ X_december["month"] = X_december["date"].dt.month
 X_december["day"] = X_december["date"].dt.day
 X_december = X_december.drop(columns=["date"])
 
-# Add features missing from the December input file
+# Add any missing training features
 for column in X_train.columns:
     if column not in X_december.columns:
         X_december[column] = np.nan
